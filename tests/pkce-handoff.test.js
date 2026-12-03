@@ -36,6 +36,10 @@ test("rejects a missing confirmation URL", () => {
   assert.equal(parseConfirmationUrlFragment("#token_hash=legacy&type=recovery"), null);
 });
 
+test("rejects a non-PKCE token URL", () => {
+  assert.equal(parseConfirmationUrlFragment(fragment(confirmationUrl("recovery", { token: "legacy_token_hash" }))), null);
+});
+
 test("rejects a token-hash URL", () => {
   const url = new URL(SUPABASE + "/auth/v1/verify");
   url.searchParams.set("token_hash", "legacy_hash");

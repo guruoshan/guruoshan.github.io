@@ -2,6 +2,7 @@ const SUPABASE_ORIGIN = "https://ttvdpgxqvvtjnxxfkoui.supabase.co";
 const SITE_ORIGIN = "https://guruoshan.github.io";
 const CALLBACK_URL = SITE_ORIGIN + "/paiddue";
 const ALLOWED_EMAIL_TYPES = new Set(["email", "recovery"]);
+const PKCE_TOKEN_PREFIX = "pkce_";
 
 function readFragment(hash) {
   const value = typeof hash === "string" ? hash : "";
@@ -38,8 +39,7 @@ export function parseConfirmationUrlFragment(hash) {
   const token = confirmation.searchParams.get("token") || "";
   const type = confirmation.searchParams.get("type") || "";
   const redirectTo = confirmation.searchParams.get("redirect_to") || "";
-  if (!token || !ALLOWED_EMAIL_TYPES.has(type) || redirectTo !== CALLBACK_URL) return null;
-  if (confirmation.searchParams.has("token_hash")) return null;
+  if (!token.startsWith(PKCE_TOKEN_PREFIX) || !ALLOWED_EMAIL_TYPES.has(type) || redirectTo !== CALLBACK_URL) return null;
 
   return { confirmationUrl: confirmation.toString(), type };
 }

@@ -1,0 +1,8 @@
+{
+  "name": "paid-due-pages",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}

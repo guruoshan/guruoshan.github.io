@@ -13,7 +13,7 @@ main { width: min(100%, 460px); padding: 36px; background: #fff; border: 1px sol
 .brand { margin: 0 0 24px; color: #53627a; font-size: .9rem; font-weight: 700; letter-spacing: .04em; }
 h1 { margin: 0 0 12px; font-size: clamp(1.6rem, 5vw, 2rem); line-height: 1.2; }
 p { color: #526078; line-height: 1.6; }
-button { width: 100%; min-height: 48px; margin-top: 16px; padding: 12px 18px; border: 0; border-radius: 10px; background: #173f8a; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+button, a#open-app { display: block; width: 100%; min-height: 48px; margin-top: 16px; padding: 12px 18px; border: 0; border-radius: 10px; background: #173f8a; color: #fff; font: inherit; font-weight: 700; cursor: pointer; text-align: center; text-decoration: none; }
 button:disabled { opacity: .6; cursor: wait; }
 label { display: block; margin-top: 16px; color: #26354d; font-weight: 650; }
 input { width: 100%; min-height: 46px; margin-top: 7px; padding: 10px 12px; border: 1px solid #cbd4e1; border-radius: 9px; font: inherit; }

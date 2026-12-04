@@ -1,6 +1,6 @@
 # Paid&Due Supabase email templates
 
-The static callback pages are intentionally click-gated. Do not use {{ .ConfirmationURL }} in these two templates: that URL points directly to Supabase's one-time verification endpoint, so automated email-link inspection can consume the token before the user clicks Continue.
+The email landing pages are click-gated. They preserve the original Supabase confirmation URL and navigate to it only after the user presses Continue. Supabase then performs its **GET /auth/v1/verify PKCE flow**, issues a one-time authorization code, and redirects to the Android App Link. The website must never exchange a recovery token or create a browser session.
 
 In Supabase Dashboard → Authentication → Email Templates, update only the relevant templates after reviewing this pull request.
 
@@ -10,7 +10,7 @@ Subject: Verify your Paid&Due email address
 
     <h2>Welcome to Paid&amp;Due</h2>
     <p>Thanks for registering. Verify your email address to finish creating your Paid&amp;Due account.</p>
-    <p><a href="https://guruoshan.github.io/paiddue/continue#token_hash={{ .TokenHash }}&amp;type=email">Verify email address</a></p>
+    <p><a href="https://guruoshan.github.io/paiddue/continue#confirmation_url={{ .ConfirmationURL | urlquery }}">Verify email address</a></p>
     <p>If you did not create this account, you can ignore this email.</p>
 
 ## Reset password
@@ -19,32 +19,44 @@ Subject: Reset your Paid&Due password
 
     <h2>Reset your Paid&amp;Due password</h2>
     <p>We received a request to reset the password for your account.</p>
-    <p><a href="https://guruoshan.github.io/paiddue/continue#token_hash={{ .TokenHash }}&amp;type=recovery">Continue to password reset</a></p>
+    <p><a href="https://guruoshan.github.io/paiddue/continue#confirmation_url={{ .ConfirmationURL | urlquery }}">Continue to password reset</a></p>
     <p>If you did not request this, you can safely ignore this email.</p>
 
-The callback URL is absolute so the email templates do not depend on the current Supabase Site URL path. The token hash is placed in the URL fragment. Browsers do not send fragments in the HTTP request to GitHub Pages. The page does not exchange the token during page load; it calls Supabase Auth only after the user presses the explicit Continue/Verify button.
+The ConfirmationURL is URL-encoded into the fragment. Fragments are not sent in the initial GitHub Pages HTTP request. The page validates that the URL targets this Supabase project's /auth/v1/verify endpoint, has an allowed email type, and redirects only to https://guruoshan.github.io/paiddue. It does not call Supabase or consume the one-time token while the page loads or is previewed.
 
-## Required flow and limitations
+## PKCE handoff
 
-1. The email link opens /paiddue/continue, which is deliberately outside the Android manifest's exact /paiddue App Link path.
-2. The user presses Verify/Continue. The page sends the token hash to Supabase Auth's verify endpoint using the project's public publishable key.
-3. After successful verification, the page presents a second explicit button. The user taps it to open the exact /paiddue Android App Link with the returned session in the URL fragment. This direct user gesture is more reliable for Android App Link handoff than an automatic redirect after an asynchronous request.
-4. If the app is not installed, GitHub Pages serves /paiddue/ as a browser fallback. Recovery users can set a new password there; signup users see a confirmation message.
+1. Android calls resetPasswordForEmail() while the Supabase client is configured with FlowType.PKCE. The Android SDK creates and stores the PKCE verifier.
+2. Android records the pending recovery marker before requesting the reset email.
+3. The email opens /paiddue/continue. Merely opening or previewing the page does not verify the link.
+4. The user presses Continue. The page navigates to the original Supabase ConfirmationURL (GET /auth/v1/verify).
+5. Supabase validates the PKCE-prefixed verification token and redirects to /paiddue?code=....
+6. Android receives the App Link, recognises the pending recovery, and calls exchangeCodeForSession(code) using the verifier stored on that device.
+7. Android validates the server-issued session with retrieveUserForCurrentSession() and requires amr.method=recovery before showing Choose New Password.
 
-The publishable key embedded in the static client is public by design. Never put a Supabase service_role key, secret API key, SMTP credential, or user password in this repository.
+The website contains no POST /auth/v1/verify call, no token-hash exchange, no session import, and no password update. The authorization code is useful only with the PKCE verifier held by the Android installation that requested the email. If the app is not installed or the verifier is unavailable, the browser fallback instructs the user to open the requesting Android app; it does not bypass PKCE.
+
+## Required Supabase configuration
+
+- Keep the project's existing Site URL unless a separate approved change is required.
+- Confirm that https://guruoshan.github.io/paiddue is in Authentication → URL Configuration → Redirect URLs.
+- Keep the Android app's existing HTTPS App Link host/path and Digital Asset Links association.
+- Do not add the /paiddue/continue page as the Auth redirect target. It is only the click-gated email landing page.
+- Do not change SMTP credentials, OTP expiry, RLS, database schema, Edge Functions, or other Auth settings for this fix.
+
+The Android client explicitly supplies https://guruoshan.github.io/paiddue as redirectUrl for password recovery and signup. The Dashboard allowlist must match that exact URL.
 
 ## Dashboard rollout checklist
 
-- Keep the existing Site URL and verify that the app's configured redirect URL https://guruoshan.github.io/paiddue remains allowed for resetPasswordForEmail.
-- Update the Confirm signup and Reset password templates to the snippets above.
-- Do not alter SMTP credentials, OTP expiry, RLS, database schema, or Edge Functions as part of this change.
-- Send a fresh signup confirmation and a fresh password reset email after the templates are saved. Old emails still contain the old one-time verification URL and must not be used for acceptance testing.
+- Review and save the Confirm signup and Reset password templates above.
+- Do not change any production Auth settings other than the two reviewed email templates.
+- Send a fresh signup confirmation and password reset email after saving the templates. Old emails still contain the old token-hash flow and must not be used for acceptance testing.
 
 ## Acceptance tests
 
-- Opening the landing page without clicking must not call /auth/v1/verify.
-- A fresh recovery email must open the landing page in Gmail without producing a Supabase GET /verify event merely from previewing the page.
-- The first explicit click must produce one successful token exchange; a second explicit click must open the app when installed.
-- With the app absent, the browser fallback must allow a password change and show success.
-- A second use of the same email link must fail safely with a generic expired/used message.
-- A fresh signup email must verify once and show the confirmation state in the browser fallback or route into the app.
+- Loading or previewing /paiddue/continue does not call /auth/v1/verify.
+- The Continue button navigates to the original Supabase ConfirmationURL using GET.
+- Supabase redirects with ?code=...; it does not return access/refresh tokens to the website.
+- The Android app exchanges the code and verifies amr.method=recovery before displaying the password form.
+- Expired and reused links fail safely at Supabase and never create a website session.
+- A second recovery request produces a new PKCE verifier and one-time link; only the latest valid flow on that Android installation should be tested.

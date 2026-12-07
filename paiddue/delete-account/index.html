@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delete your Paid&amp;Due account</title>
+<meta name="description" content="How to request deletion of your Paid&Due account and associated data.">
+<style>
+:root{color-scheme:light dark;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+body{margin:0;background:#f5f7fb;color:#172033}
+main{max-width:720px;margin:40px auto;padding:28px;background:white;border-radius:16px;box-shadow:0 8px 32px #15213a12}
+h1{margin-top:0}p,li{line-height:1.6}.notice{padding:14px;border-left:4px solid #b45309;background:#fff7ed}
+label{display:block;margin:14px 0 6px;font-weight:600}input{box-sizing:border-box;width:100%;padding:12px;border:1px solid #aab4c5;border-radius:8px;font:inherit}
+button{margin-top:18px;padding:12px 18px;border:0;border-radius:8px;background:#9f1239;color:white;font-weight:700;font:inherit;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}#result{margin-top:16px;white-space:pre-wrap}a{color:#1756a9}
+@media(prefers-color-scheme:dark){body{background:#101827;color:#e5eaf2}main{background:#1c293b}.notice{background:#3a2a1c}a{color:#9bc4ff}input{background:#111c2c;color:#fff;border-color:#526078}}
+</style>
+</head>
+<body>
+<main>
+<h1>Delete your Paid&amp;Due account</h1>
+<p>You can request deletion without reinstalling the app. You can also open this page from <strong>Paid&amp;Due → Settings → Delete Account</strong>.</p>
+<h2>What deletion covers</h2>
+<ul>
+<li>Your Paid&amp;Due sign-in account and profile information.</li>
+<li>Your account memberships and business information that belongs solely to your account.</li>
+<li>Account-related customer directory data, notifications, and stored files.</li>
+<li>Financial records, subject to applicable accounting, tax, fraud-prevention, and other legal retention requirements. Any retained data must be restricted and minimized as required by law.</li>
+</ul>
+<p>We do not promise that every financial record can be erased immediately. The applicable retention period depends on the jurisdiction and record type. A request is not complete until account data and associated storage have been processed and verified.</p>
+<div class="notice"><strong>Important:</strong> Submitting a request will disable access while it is processed. Deletion is permanent once completed. Please export anything you are legally entitled and need to retain before continuing.</div>
+<h2>Request deletion</h2>
+<p>Enter the email address and current password for your Paid&amp;Due account to re-authenticate. Your password is sent directly to Supabase over HTTPS for sign-in and is not stored by this page.</p>
+<form id="delete-form">
+<label for="email">Account email</label>
+<input id="email" type="email" autocomplete="username" required maxlength="254">
+<label for="password">Current password</label>
+<input id="password" type="password" autocomplete="current-password" required>
+<label for="confirm">Type DELETE to confirm</label>
+<input id="confirm" type="text" autocomplete="off" required pattern="DELETE" maxlength="6">
+<button id="submit" type="submit">Submit deletion request</button>
+</form>
+<p id="result" role="status" aria-live="polite"></p>
+<h2>Privacy and support</h2>
+<p>See the <a href="/paiddue/privacy-policy/">Paid&amp;Due privacy and retention information</a>. For help with a request, contact the app team through <a href="https://github.com/guruoshan/Paid-Due/issues">the Paid&amp;Due support issue tracker</a>. Do not post passwords, access tokens, financial records, or other sensitive personal information in a public issue.</p>
+<script>
+(() => {
+  // Intentionally not wired to production. Configure only with a disposable staging project.
+  const DELETION_REQUESTS_ENABLED = false;
+  const SUPABASE_URL = "https://YOUR-STAGING-PROJECT.supabase.co";
+  const PUBLISHABLE_KEY = "sb_publishable_REPLACE_WITH_STAGING_KEY";
+  const form = document.getElementById("delete-form");
+  const submit = document.getElementById("submit");
+  const result = document.getElementById("result");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    if (document.getElementById("confirm").value !== "DELETE") return;
+    if (!DELETION_REQUESTS_ENABLED) {
+      result.textContent = "Online deletion requests are not enabled yet. Please contact support using the link above. No account or data has been changed.";
+      return;
+    }
+    submit.disabled = true;
+    result.textContent = "Re-authenticating and submitting your request…";
+    try {
+      const auth = await fetch(SUPABASE_URL + "/auth/v1/token?grant_type=password", {
+        method: "POST",
+        headers: { apikey: PUBLISHABLE_KEY, "content-type": "application/json" },
+        body: JSON.stringify({
+          email: document.getElementById("email").value.trim(),
+          password: document.getElementById("password").value
+        })
+      });
+      if (!auth.ok) throw new Error("Sign-in failed. Check your email and password and try again.");
+      const session = await auth.json();
+      if (!session.access_token) throw new Error("Re-authentication did not return a valid session.");
+      const request = await fetch(SUPABASE_URL + "/functions/v1/account-deletion", {
+        method: "POST",
+        headers: {
+          apikey: PUBLISHABLE_KEY,
+          authorization: "Bearer " + session.access_token,
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          confirmation: "DELETE",
+          idempotency_key: crypto.randomUUID()
+        })
+      });
+      const payload = await request.json().catch(() => ({}));
+      if (request.status === 202 && payload.status === "pending") {
+        result.textContent = "Your request has been accepted and your account access has been disabled. Request reference: " + payload.request_id + ". This is a pending request, not a completion confirmation.";
+      } else if (payload.outcome === "ACCOUNT_DELETION_NOT_ENABLED") {
+        throw new Error("Online deletion requests are not enabled yet. Please contact support using the link above.");
+      } else {
+        throw new Error("We could not submit the request (" + (payload.outcome || request.status) + "). Please contact support.");
+      }
+      document.getElementById("password").value = "";
+    } catch (error) {
+      result.textContent = error instanceof Error ? error.message : "Request failed. Please try again.";
+    } finally {
+      submit.disabled = false;
+    }
+  });
+})();
+</script>
+</main>
+</body>
+</html>

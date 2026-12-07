@@ -45,8 +45,10 @@ button:disabled{opacity:.6;cursor:wait}#result{margin-top:16px;white-space:pre-w
 <p>See the <a href="/paiddue/privacy-policy/">Paid&amp;Due privacy and retention information</a>. For help with a request, contact the app team through <a href="https://github.com/guruoshan/Paid-Due/issues">the Paid&amp;Due support issue tracker</a>. Do not post passwords, access tokens, financial records, or other sensitive personal information in a public issue.</p>
 <script>
 (() => {
-  const SUPABASE_URL = "https://ttvdpgxqvvtjnxxfkoui.supabase.co";
-  const PUBLISHABLE_KEY = "sb_publishable_6IHSTMfMOmK2ecB58U7tjA_CWJwDyZt";
+  // Intentionally not wired to production. Configure only with a disposable staging project.
+  const DELETION_REQUESTS_ENABLED = false;
+  const SUPABASE_URL = "https://YOUR-STAGING-PROJECT.supabase.co";
+  const PUBLISHABLE_KEY = "sb_publishable_REPLACE_WITH_STAGING_KEY";
   const form = document.getElementById("delete-form");
   const submit = document.getElementById("submit");
   const result = document.getElementById("result");
@@ -54,6 +56,10 @@ button:disabled{opacity:.6;cursor:wait}#result{margin-top:16px;white-space:pre-w
     event.preventDefault();
     if (!form.reportValidity()) return;
     if (document.getElementById("confirm").value !== "DELETE") return;
+    if (!DELETION_REQUESTS_ENABLED) {
+      result.textContent = "Online deletion requests are not enabled yet. Please contact support using the link above. No account or data has been changed.";
+      return;
+    }
     submit.disabled = true;
     result.textContent = "Re-authenticating and submitting your request…";
     try {
